@@ -1,0 +1,199 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Race Timer - Monitor de Dispositivos</title>
+    <style>
+        :root {
+            --bg-color: #1a1a2e;
+            --text-color: #ffffff;
+            --card-bg: #16213e;
+            --activo: #00b894;
+            --ausente: #fdcb6e;
+            --desconectado: #d63031;
+        }
+
+        body {
+            font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+            background-color: var(--bg-color);
+            color: var(--text-color);
+            margin: 0;
+            padding: 20px;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+        }
+
+        h1 { margin-bottom: 5px; }
+        .server-status { margin-bottom: 30px; font-size: 14px; color: #888; }
+
+        /* Grid para los dispositivos */
+        .devices-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+            gap: 20px;
+            width: 100%;
+            max-width: 1000px;
+        }
+
+        /* Tarjeta de cada dispositivo */
+        .card {
+            background-color: var(--card-bg);
+            border-radius: 12px;
+            padding: 20px;
+            text-align: center;
+            box-shadow: 0 4px 6px rgba(0,0,0,0.3);
+            transition: transform 0.2s;
+            border-top: 5px solid gray; /* Color por defecto */
+        }
+
+        .card:hover { transform: translateY(-5px); }
+        .card h2 { margin: 0 0 10px 0; font-size: 1.2rem; text-transform: capitalize; }
+        
+        .status-badge {
+            display: inline-block;
+            padding: 5px 15px;
+            border-radius: 20px;
+            font-weight: bold;
+            font-size: 0.9rem;
+            text-transform: uppercase;
+        }
+
+        /* Alerta visual de STOP */
+        #stop-alert {
+            display: none;
+            position: fixed;
+            top: 50%;
+            left: 50%;
+            transform: translate(-50%, -50%);
+            background-color: #0984e3;
+            color: white;
+            padding: 40px 80px;
+            border-radius: 20px;
+            font-size: 3rem;
+            font-weight: bold;
+            box-shadow: 0 0 50px rgba(9, 132, 227, 0.8);
+            z-index: 1000;
+            text-align: center;
+            animation: popIn 0.3s cubic-bezier(0.175, 0.885, 0.32, 1.275);
+        }
+
+        @keyframes popIn {
+            0% { transform: translate(-50%, -50%) scale(0.5); opacity: 0; }
+            100% { transform: translate(-50%, -50%) scale(1); opacity: 1; }
+        }
+
+        /* Utilidades de color */
+        .c-activo { background-color: rgba(0, 184, 148, 0.2); color: var(--activo); }
+        .c-ausente { background-color: rgba(253, 203, 110, 0.2); color: var(--ausente); }
+        .c-desconectado { background-color: rgba(214, 48, 49, 0.2); color: var(--desconectado); }
+        .b-activo { border-color: var(--activo); }
+        .b-ausente { border-color: var(--ausente); }
+        .b-desconectado { border-color: var(--desconectado); }
+    </style>
+</head>
+<body>
+
+    <h1>Monitoreo de Pista 🏎️</h1>
+    <div id="connection-status" class="server-status">Conectando al servidor... ⏳</div>
+
+    <div id="stop-alert">¡JUGADOR 1 PRESIONÓ STOP! ⏱️</div>
+
+    <div class="devices-grid" id="devices-container">
+        </div>
+
+    <script>
+        // 1. Configuración de los dispositivos esperados
+        const expectedDevices = ["arduino1", "arduino2", "tablet1", "tablet2", "pantalla"];
+        const container = document.getElementById('devices-container');
+
+        // 2. Dibujar las tarjetas iniciales (Todas desconectadas por defecto)
+        expectedDevices.forEach(device => {
+            const card = document.createElement('div');
+            card.className = 'card b-desconectado';
+            card.id = `card-${device}`;
+            card.innerHTML = `
+                <h2>${device}</h2>
+                <div id="badge-${device}" class="status-badge c-desconectado">Desconectado</div>
+            `;
+            container.appendChild(card);
+        });
+
+        // 3. Conexión WebSocket
+        // IMPORTANTE: Cambia 'localhost' por la IP de tu PC si abres esto desde otra computadora (ej. 192.168.1.10)
+        const ws = new WebSocket('ws://localhost:3000');
+
+        const statusText = document.getElementById('connection-status');
+
+        ws.onopen = () => {
+            statusText.innerHTML = "✅ Conectado al Servidor Central";
+            statusText.style.color = "var(--activo)";
+            
+            // Nos identificamos como "admin" para recibir todos los datos
+            ws.send(JSON.stringify({ 
+                type: 'identify', 
+                clientType: 'admin', 
+                name: 'Dashboard Web' 
+            }));
+        };
+
+        ws.onmessage = (event) => {
+            const msg = JSON.parse(event.data);
+
+            // A) Si llega el estado de la pista (Cada segundo)
+            if (msg.type === 'active_clients') {
+                const deviceStates = msg.data; // Aquí viene el objeto {"arduino1": "activo", ...}
+                
+                // Actualizamos la tarjeta de cada dispositivo
+                for (const [deviceName, state] of Object.entries(deviceStates)) {
+                    const card = document.getElementById(`card-${deviceName}`);
+                    const badge = document.getElementById(`badge-${deviceName}`);
+                    
+                    if (card && badge) {
+                        // Limpiamos clases anteriores
+                        card.className = `card b-${state}`;
+                        badge.className = `status-badge c-${state}`;
+                        badge.innerText = state;
+                    }
+                }
+            }
+
+            // B) Si llega un evento del BOTÓN (El Arduino presionó STOP)
+            if (msg.type === 'stop_timer') {
+                mostrarAlertaStop(msg.player);
+            }
+        };
+
+        ws.onclose = () => {
+            statusText.innerHTML = "❌ Desconectado del Servidor";
+            statusText.style.color = "var(--desconectado)";
+            
+            // Ponemos todas las tarjetas en gris/rojo porque perdimos conexión al servidor
+            expectedDevices.forEach(device => {
+                document.getElementById(`card-${device}`).className = 'card b-desconectado';
+                document.getElementById(`badge-${device}`).className = 'status-badge c-desconectado';
+                document.getElementById(`badge-${device}`).innerText = 'Sin conexión';
+            });
+        };
+
+        // Función para mostrar la alerta gigante cuando alguien presiona el botón
+        let alertTimeout;
+        function mostrarAlertaStop(player) {
+            const alertBox = document.getElementById('stop-alert');
+            
+            // Cambiar color dependiendo del jugador (Opcional)
+            alertBox.style.backgroundColor = player === 1 ? '#0984e3' : '#d63031';
+            alertBox.innerText = `¡JUGADOR ${player} PRESIONÓ STOP! ⏱️`;
+            
+            alertBox.style.display = 'block';
+
+            // Ocultar la alerta después de 3 segundos
+            clearTimeout(alertTimeout);
+            alertTimeout = setTimeout(() => {
+                alertBox.style.display = 'none';
+            }, 3000);
+        }
+    </script>
+</body>
+</html>

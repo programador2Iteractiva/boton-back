@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Race Timer Panel</title>
+    <style>
+        body { font-family: Arial; text-align: center; margin-top: 50px; }
+        .alert { padding: 20px; font-size: 24px; font-weight: bold; color: white; display: none;}
+        .p1 { background-color: blue; }
+        .p2 { background-color: red; }
+    </style>
+</head>
+<body>
+
+    <h1>Panel del Cronómetro</h1>
+    <h2 id="status">Conectando al servidor... ⏳</h2>
+    
+    <div id="winner-box" class="alert"></div>
+
+    <script>
+        // 1. Conectarnos al servidor Node.js
+        const socket = new WebSocket('ws://localhost:3000'); // Cambia localhost por la IP de tu PC si estás en red local
+
+        // 2. Cuando nos conectamos exitosamente
+        socket.onopen = () => {
+            document.getElementById('status').innerText = '¡Conectado al Servidor! 🟢';
+            
+            // ¡IMPORTANTE! Nos identificamos como "frontend" para que el servidor nos meta en la lista correcta
+            const identityMsg = { type: 'identify', clientType: 'pantalla' };
+            socket.send(JSON.stringify(identityMsg));
+        };
+
+        // 3. CUANDO EL SERVIDOR NOS EMITE UN EVENTO (El Arduino presionó el botón)
+        socket.onmessage = (event) => {
+            // El servidor nos manda un JSON en formato texto, lo convertimos a objeto
+            const data = JSON.parse(event.data);
+            console.log("Mensaje del servidor:", data);
+
+            // Si el servidor nos dice que paremos el timer
+            if (data.type === 'stop_timer') {
+                const box = document.getElementById('winner-box');
+                box.style.display = 'block';
+                box.className = `alert p${data.player}`; // Le pone la clase p1 o p2 para cambiar el color
+                box.innerText = `¡EL JUGADOR ${data.player} PRESIONÓ EL BOTÓN! ⏱️`;
+                
+                // Aquí en tu frontend real es donde harías un clearInterval() para detener tu reloj en pantalla
+            }
+        };
+
+        // 4. Si se pierde la conexión
+        socket.onclose = () => {
+            document.getElementById('status').innerText = 'Desconectado del servidor 🔴';
+        };
+    </script>
+</body>
+</html>
