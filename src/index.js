@@ -1,13 +1,19 @@
 const createSocketServer = require('./websocket/server');
+const createHttpServer = require('./http/server');
 const logger = require('./logger/logger');
+const config = require('./config/env');
 const runMigrations = require('./db/migrations');
 
-let serverRef;
+let wsServerRef;
+let httpServerRef;
 let isShuttingDown = false;
 
 async function bootstrap() {
   runMigrations();
-  serverRef = createSocketServer();
+  wsServerRef = createSocketServer();
+  
+  httpServerRef = createHttpServer({ socketServer: wsServerRef });
+  httpServerRef.listen(config.httpPort || 8000);
 }
 
 async function shutdown(signal) {
@@ -19,8 +25,11 @@ async function shutdown(signal) {
   logger.warn({ signal }, 'Iniciando cierre ordenado');
 
   try {
-    if (serverRef) {
-      await serverRef.shutdown();
+    if (wsServerRef) {
+      await wsServerRef.shutdown();
+    }
+    if (httpServerRef) {
+      await httpServerRef.shutdown();
     }
   } catch (error) {
     logger.error({ error }, 'Error durante el cierre ordenado');

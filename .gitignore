@@ -16,6 +16,7 @@ pnpm-debug.log*
 
 # Runtime data / SQLite
 /data/
+/uploads/
 *.db
 *.sqlite
 *.sqlite3

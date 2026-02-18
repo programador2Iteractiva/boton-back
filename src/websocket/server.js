@@ -38,10 +38,15 @@ module.exports = function createSocketServer() {
     return status;
   };
 
-  const broadcastToMonitors = (data, device) => {
+  const broadcastToMonitors = (data, devices) => {
     const payload = JSON.stringify(data);
+    const targetDevices = Array.isArray(devices) ? devices : [devices];
+
     wss.clients.forEach((c) => {
-      if (c.readyState === WebSocket.OPEN && [device].includes(c.clientType)) {
+      if (
+        c.readyState === WebSocket.OPEN &&
+        targetDevices.includes(c.clientType)
+      ) {
         c.send(payload);
       }
     });
@@ -153,6 +158,7 @@ const interval = setInterval(
 
   return {
     wss,
+    broadcastToMonitors,
     shutdown: () =>
       new Promise((resolve) => {
         clearInterval(interval);

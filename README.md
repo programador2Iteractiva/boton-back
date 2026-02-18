@@ -5,6 +5,7 @@ Backend Node.js para circuito cerrado, optimizado para baja latencia.
 ## Incluye
 
 - WebSocket con `ws` (sin `socket.io`)
+- API HTTP con `express`
 - Flujo de eventos en un solo archivo (`src/websocket/server.js`)
 - Heartbeat para limpiar sockets inactivos
 - Métrica de clientes activos para frontend
@@ -19,6 +20,10 @@ src/
   db/
     connection.js
     migrations.js
+    repositories/
+      participants.repository.js
+  http/
+    server.js
   logger/
     logger.js
   websocket/
@@ -31,6 +36,39 @@ src/
 
 ```bash
 npm install
+```
+
+Copia el archivo de configuración:
+
+```bash
+cp .env.example .env
+```
+
+## Configuración de puertos
+
+Por defecto:
+- WebSocket: puerto `3000`
+- HTTP API: puerto `8080`
+
+Puedes cambiar los puertos en el archivo `.env`:
+
+```dotenv
+PORT=3000
+HTTP_PORT=8080
+```
+
+### Si encuentras error "EADDRINUSE" (puerto ocupado)
+
+**Opción 1:** Cambiar puerto en `.env`
+
+```dotenv
+HTTP_PORT=8081
+```
+
+**Opción 2:** Liberar el puerto ocupado (Windows)
+
+```powershell
+.\scripts\kill-port.ps1 8080
 ```
 
 ## Ejecutar
@@ -55,7 +93,27 @@ npm start
 ## Base de datos
 
 - SQLite se inicializa al arrancar para uso futuro
-- Actualmente **no** se guardan eventos de socket
+- No se guardan eventos de socket
+- Sí se guardan registros de participantes en tabla `participants`
+
+## Endpoint de registro
+
+- `POST /api/registro`
+- Content-Type: `multipart/form-data`
+- Campos:
+  - `foto` (archivo)
+  - `termsAccepted` / `acceptedTerms` / `aceptoTerminos` / `terms`
+  - `userData` (JSON string) o campos directos del formulario
+
+Al recibir el registro:
+
+1. Guarda la imagen en carpeta pública `uploads`
+2. Guarda datos del participante en SQLite
+3. Notifica por socket a `pantalla` y `admin` con evento `update_player_info`
+
+La foto queda pública en:
+
+- `http://localhost:<HTTP_PORT>/uploads/<filename>`
 
 ## Protocolo de mensajes
 
