@@ -4,7 +4,14 @@ const express = require('express');
 const multer = require('multer');
 const logger = require('../logger/logger');
 const config = require('../config/env');
-const { createParticipant } = require('../db/repositories/participants.repository');
+  const {
+    createParticipant,
+    getParticipantById,
+    createVersus,
+    getOpenVersusForLaneAndPlayer,
+    assignParticipantToVersusAndAttach,
+    getVersusById,
+  } = require('../db/repositories/participants.repository');
 
 function toBoolean(value) {
   if (typeof value === 'boolean') {
@@ -95,7 +102,7 @@ function createHttpServer({ socketServer }) {
 
       const player = Number.parseInt(userData.player ?? req.body.player, 10);
       const name = userData.name || userData.nombre || req.body.name || req.body.nombre || null;
-      const lane = userData.lane ?? req.body.lane ?? null;
+      const lane = userData.lane ?? userData.line ?? req.body.lane ?? req.body.line ?? null;
 
       const id = createParticipant({
         name,
@@ -104,33 +111,139 @@ function createHttpServer({ socketServer }) {
         termsAccepted,
         photoFilename: filename,
         photoUrl,
-        userData
+        userData,
       });
 
+      logger.info({ participantId: id, lane, player }, 'Nuevo participante creado en DB');
+
       if (typeof req.wsContext?.broadcastToMonitors === 'function') {
+        // Notificación básica de info
         req.wsContext.broadcastToMonitors(
           {
             type: 'update_player_info',
             player: Number.isFinite(player) ? player : null,
             name,
-            photoUrl
+            photoUrl,
           },
           ['pantalla', 'admin']
         );
+
+        const numericPlayer = Number.isFinite(player) ? player : null;
+        
+        // LÓGICA DE VERSUS CON LOGS
+        if (lane && (numericPlayer === 1 || numericPlayer === 2)) {
+          logger.info({ lane, player: numericPlayer }, 'Iniciando búsqueda de emparejamiento (Versus)');
+
+          // 1) Intentar encontrar un versus abierto en el mismo lane con el slot vacío
+          let vs = getOpenVersusForLaneAndPlayer(lane, numericPlayer);
+
+          // 1b) Si no se encontró, intentar en el carril complementario (LEFT <-> RIGHT)
+          let complementaryLane = lane;
+          if (typeof lane === 'string') {
+            const up = lane.toUpperCase();
+            if (up === 'LEFT') complementaryLane = 'RIGHT';
+            else if (up === 'RIGHT') complementaryLane = 'LEFT';
+          }
+
+          if (!vs && complementaryLane && complementaryLane !== lane) {
+            vs = getOpenVersusForLaneAndPlayer(complementaryLane, numericPlayer);
+            if (vs) {
+              logger.info({ versusId: vs.id, lane: complementaryLane }, 'Encontrado versus abierto en carril complementario');
+            }
+          }
+
+          // 2) Si aún no hay vs con el slot vacío, crear uno nuevo en el lane del participante
+          if (!vs) {
+            const newVsId = createVersus(lane);
+            vs = getVersusById(newVsId);
+            logger.info({ versusId: vs.id, lane }, 'No se encontró versus abierto. Se creó uno nuevo.');
+          } else {
+            logger.info({ versusId: vs.id, lane: vs.lane || lane }, 'Se encontró un versus abierto compatible.');
+          }
+
+          // 3) Asignar participante
+          assignParticipantToVersusAndAttach(vs.id, id, numericPlayer);
+          logger.debug({ versusId: vs.id, participantId: id, player: numericPlayer }, 'Participante asignado al slot del Versus');
+
+          // 4) Re-obtener para verificar estado
+          const refreshed = getVersusById(vs.id);
+          const devicesFor = (p) => (p === 1 ? ['arduino1', 'tablet1'] : p === 2 ? ['arduino2', 'tablet2'] : []);
+
+          if (!(refreshed.player1_id && refreshed.player2_id)) {
+            // Caso: Esperando oponente
+            logger.info({ versusId: refreshed.id, lane }, 'Versus incompleto: esperando al oponente');
+            
+            req.wsContext.broadcastToMonitors(
+              {
+                type: 'waiting_for_opponent',
+                player: numericPlayer,
+                lane,
+                participantId: id,
+                versusId: vs.id,
+                name,
+                photoUrl,
+                timestamp: Date.now(),
+              },
+              [...devicesFor(numericPlayer), 'pantalla', 'admin']
+            );
+          } else {
+            // Caso: Ambos listos
+            logger.info(
+              { versusId: refreshed.id, p1: refreshed.player1_id, p2: refreshed.player2_id }, 
+              '¡Versus completo! Iniciando cuenta regresiva'
+            );
+
+            const p1 = getParticipantById(refreshed.player1_id);
+            const p2 = getParticipantById(refreshed.player2_id);
+
+            // Defensive checks: ensure players numbers differ and lanes are complementary
+            const playersDiffer = p1.player !== p2.player;
+            const lanesDiffer = (typeof p1.lane === 'string' && typeof p2.lane === 'string') ? p1.lane.toUpperCase() !== p2.lane.toUpperCase() : true;
+
+            if (!p1 || !p2) {
+              logger.warn({ versusId: refreshed.id }, 'Versus marcado listo pero faltan datos de participantes');
+            } else if (!playersDiffer) {
+              logger.warn({ versusId: refreshed.id, p1: p1.player, p2: p2.player }, 'Versus tiene ambos participantes con mismo número de player; no se inicia');
+            } else if (!lanesDiffer) {
+              logger.warn({ versusId: refreshed.id, lane1: p1.lane, lane2: p2.lane }, 'Versus tiene participantes en el mismo lane; no se inicia');
+            } else {
+              const payload = {
+                type: 'start_countdown',
+                lane,
+                versusId: refreshed.id,
+                players: [
+                  { id: p1.id, player: p1.player, name: p1.name, photoUrl: p1.photo_url || p1.photoUrl },
+                  { id: p2.id, player: p2.player, name: p2.name, photoUrl: p2.photo_url || p2.photoUrl },
+                ],
+                countdownSeconds: config.countdownSeconds || 3,
+                timestamp: Date.now(),
+              };
+
+              // Ensure both tablets always receive the start_countdown
+              const targetSet = new Set(['pantalla', 'admin']);
+              // Always include both tablets explicitly
+              targetSet.add('tablet1');
+              targetSet.add('tablet2');
+
+              // Also include arduinos and any other device slots for completeness
+              devicesFor(1).forEach((d) => targetSet.add(d));
+              devicesFor(2).forEach((d) => targetSet.add(d));
+
+              const targetDevices = Array.from(targetSet);
+
+              logger.debug({ targetDevices, versusId: refreshed.id }, 'Broadcasting start_countdown to devices');
+
+              req.wsContext.broadcastToMonitors(payload, targetDevices);
+            }
+          }
+        } else {
+          logger.warn({ lane, player: numericPlayer }, 'Registro exitoso pero no cumple requisitos para entrar en Versus');
+        }
       }
 
-      logger.info(
-        { participantId: id, name, player, termsAccepted, filename, photoUrl, lane},
-        'Registro guardado y notificado a monitores'
-      );
-
-      res.status(200).json({
-        success: true,
-        id,
-        photoUrl
-      });
+      res.status(200).json({ success: true, id, photoUrl });
     } catch (error) {
-      logger.error({ error }, 'Error en /api/registro');
+      logger.error({ error: error.message, stack: error.stack }, 'Error crítico en /api/registro');
       res.status(500).json({ success: false, error: 'Error procesando registro' });
     }
   });
