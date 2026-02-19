@@ -95,10 +95,12 @@ function createHttpServer({ socketServer }) {
 
       const player = Number.parseInt(userData.player ?? req.body.player, 10);
       const name = userData.name || userData.nombre || req.body.name || req.body.nombre || null;
+      const lane = userData.lane ?? req.body.lane ?? null;
 
       const id = createParticipant({
         name,
         player: Number.isFinite(player) ? player : null,
+        lane,
         termsAccepted,
         photoFilename: filename,
         photoUrl,
@@ -118,7 +120,7 @@ function createHttpServer({ socketServer }) {
       }
 
       logger.info(
-        { participantId: id, name, player, termsAccepted, filename, photoUrl },
+        { participantId: id, name, player, termsAccepted, filename, photoUrl, lane},
         'Registro guardado y notificado a monitores'
       );
 

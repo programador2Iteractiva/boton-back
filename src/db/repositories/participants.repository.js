@@ -4,6 +4,7 @@ const insertParticipantStmt = db.prepare(`
   INSERT INTO participants (
     name,
     player,
+    lane,
     terms_accepted,
     photo_filename,
     photo_url,
@@ -13,6 +14,7 @@ const insertParticipantStmt = db.prepare(`
   VALUES (
     @name,
     @player,
+    @lane,
     @termsAccepted,
     @photoFilename,
     @photoUrl,
@@ -21,10 +23,11 @@ const insertParticipantStmt = db.prepare(`
   )
 `);
 
-function createParticipant({ name, player, termsAccepted, photoFilename, photoUrl, userData }) {
+function createParticipant({ name, player, lane, termsAccepted, photoFilename, photoUrl, userData }) {
   const result = insertParticipantStmt.run({
     name: name || null,
     player: Number.isFinite(player) ? player : null,
+    lane: lane ?? null,
     termsAccepted: termsAccepted ? 1 : 0,
     photoFilename: photoFilename || null,
     photoUrl: photoUrl || null,
