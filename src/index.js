@@ -1,5 +1,3 @@
-const createSocketServer = require('./websocket/server');
-const createHttpServer = require('./http/server');
 const logger = require('./logger/logger');
 const config = require('./config/env');
 const runMigrations = require('./db/migrations');
@@ -9,11 +7,21 @@ let httpServerRef;
 let isShuttingDown = false;
 
 async function bootstrap() {
+  // 1. Primero la base de datos
   runMigrations();
-  wsServerRef = createSocketServer();
+  logger.info('Base de datos lista');
+
+  // 2. AHORA cargamos el resto de la app
+  const createSocketServer = require('./websocket/server');
+  const createHttpServer = require('./http/server');
   
+  wsServerRef = createSocketServer();
   httpServerRef = createHttpServer({ socketServer: wsServerRef });
-  httpServerRef.listen(config.httpPort || 8000);
+  
+  const port = config.httpPort || 8000;
+  httpServerRef.listen(port, () => {
+    logger.info(`Servidor corriendo en puerto ${port}`);
+  });
 }
 
 async function shutdown(signal) {
