@@ -7,163 +7,185 @@
 
 <style>
 :root {
-    --bg-main: lanear-gradient(135deg, #0f172a, #1e293b);
-    --card-bg: rgba(255,255,255,0.05);
+    --bg-main: #0b0b0f;
+    --bg-gradient: radial-gradient(circle at 50% -20%, #1c1c22, #000000 60%);
+    --glass: rgba(255,255,255,0.05);
     --glass-border: rgba(255,255,255,0.08);
 
-    --activo: #00ffae;
-    --ausente: #ffc857;
-    --desconectado: #ff4d4d;
-    --reconectando: #3da9fc;
+    --activo: #32d74b;
+    --ausente: #ffd60a;
+    --desconectado: #ff453a;
+    --reconectando: #0a84ff;
+
+    --text-primary: #f5f5f7;
+    --text-secondary: #8e8e93;
+}
+
+* {
+    box-sizing: border-box;
 }
 
 body {
     margin: 0;
-    font-family: 'Segoe UI', sans-serif;
-    background: var(--bg-main);
-    color: white;
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Display", "Segoe UI", sans-serif;
+    background: var(--bg-gradient);
+    color: var(--text-primary);
     min-height: 100vh;
     display: flex;
-    flex-direction: column;
-    align-items: center;
+    justify-content: center;
+}
+
+.main-wrapper {
+    width: 100%;
+    max-width: 1200px;
+    padding: 60px 40px 80px 40px;
 }
 
 /* HEADER */
+
 .dashboard-header {
-    width: 100%;
-    padding: 25px 20px;
     text-align: center;
-    background: rgba(255,255,255,0.03);
-    border-bottom: 1px solid var(--glass-border);
-    backdrop-filter: blur(20px);
+    margin-bottom: 60px;
 }
 
 .dashboard-header h1 {
     margin: 0;
-    font-size: 2rem;
-    letter-spacing: 1px;
+    font-size: 2.6rem;
+    font-weight: 600;
+    letter-spacing: -0.5px;
 }
 
 .server-status {
-    margin-top: 10px;
-    font-size: 0.9rem;
+    margin-top: 14px;
+    font-size: 0.95rem;
     font-weight: 500;
-    opacity: 0.9;
+    color: var(--text-secondary);
+    transition: 0.3s ease;
 }
 
-/* GRID */
+/* GRID CENTRADO Y COMPACTO */
+
 .devices-grid {
-    margin-top: 40px;
-    width: 95%;
-    max-width: 1100px;
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
-    gap: 25px;
+    grid-template-columns: repeat(auto-fit, minmax(200px, 220px));
+    justify-content: center;
+    gap: 40px;
 }
 
-/* CARD */
+/* CARD PREMIUM */
+
 .card {
-    background: var(--card-bg);
-    border-radius: 20px;
-    padding: 25px;
-    text-align: center;
+    background: var(--glass);
+    backdrop-filter: blur(35px);
+    -webkit-backdrop-filter: blur(35px);
     border: 1px solid var(--glass-border);
-    transition: all 0.3s ease;
-    position: relative;
+    border-radius: 26px;
+    padding: 28px 20px;
+    text-align: center;
+    transition: all 0.35s cubic-bezier(.4,.2,.2,1);
 }
 
 .card:hover {
     transform: translateY(-6px);
-    box-shadow: 0 15px 35px rgba(0,0,0,0.4);
+    box-shadow: 0 25px 50px rgba(0,0,0,0.5);
 }
 
 .card h2 {
-    margin: 0 0 20px 0;
-    font-weight: 600;
-    letter-spacing: 1px;
+    margin: 0 0 18px 0;
+    font-size: 1rem;
+    font-weight: 500;
     text-transform: capitalize;
+    letter-spacing: 0.5px;
 }
 
-/* LED indicador */
+/* LED */
+
 .status-indicator {
-    width: 14px;
-    height: 14px;
+    width: 12px;
+    height: 12px;
     border-radius: 50%;
-    margin: 0 auto 10px auto;
+    margin: 0 auto 14px auto;
     box-shadow: 0 0 12px currentColor;
 }
 
 /* BADGE */
+
 .status-badge {
-    display: inlane-block;
-    padding: 6px 18px;
-    border-radius: 50px;
-    font-size: 0.8rem;
-    font-weight: bold;
+    display: inline-block;
+    padding: 7px 18px;
+    border-radius: 40px;
+    font-size: 0.7rem;
+    font-weight: 600;
     letter-spacing: 1px;
     text-transform: uppercase;
+    transition: all 0.3s ease;
 }
 
-/* COLORES */
-.c-activo { color: var(--activo); background: rgba(0,255,174,0.1); }
-.c-ausente { color: var(--ausente); background: rgba(255,200,87,0.1); }
-.c-desconectado { color: var(--desconectado); background: rgba(255,77,77,0.1); }
+/* ESTADOS */
 
-.b-activo { border-top: 4px solid var(--activo); }
-.b-ausente { border-top: 4px solid var(--ausente); }
-.b-desconectado { border-top: 4px solid var(--desconectado); }
+.c-activo { color: var(--activo); background: rgba(50,215,75,0.12); }
+.c-ausente { color: var(--ausente); background: rgba(255,214,10,0.12); }
+.c-desconectado { color: var(--desconectado); background: rgba(255,69,58,0.12); }
 
-/* STOP ALERT OVERLAY */
+.b-activo { box-shadow: inset 0 0 0 1px rgba(50,215,75,0.4); }
+.b-ausente { box-shadow: inset 0 0 0 1px rgba(255,214,10,0.4); }
+.b-desconectado { box-shadow: inset 0 0 0 1px rgba(255,69,58,0.4); }
+
+/* ALERTA STOP ESTILO MODAL ELEGANTE */
+
 #stop-alert {
     display: none;
     position: fixed;
     inset: 0;
     background: rgba(0,0,0,0.75);
-    backdrop-filter: blur(12px);
+    backdrop-filter: blur(30px);
     justify-content: center;
     align-items: center;
-    z-index: 1000;
+    z-index: 9999;
 }
 
 .alert-box {
-    padding: 50px 90px;
-    border-radius: 25px;
-    font-size: 3rem;
-    font-weight: bold;
+    padding: 60px 110px;
+    border-radius: 36px;
+    font-size: 2.2rem;
+    font-weight: 600;
     text-align: center;
-    animation: pulse 0.8s infinite alternate;
-    box-shadow: 0 0 40px rgba(0,0,0,0.6);
     color: white;
+    animation: fadePop 0.35s ease forwards;
+    box-shadow: 0 50px 100px rgba(0,0,0,0.65);
 }
 
-@keyframes pulse {
-    from { transform: scale(1); }
-    to { transform: scale(1.08); }
+@keyframes fadePop {
+    from { transform: scale(0.9); opacity: 0; }
+    to { transform: scale(1); opacity: 1; }
 }
 </style>
 </head>
 
 <body>
 
+<div class="main-wrapper">
+
 <div class="dashboard-header">
-    <h1>🏎️ Race Control Center</h1>
+    <h1>Race Control Center</h1>
     <div id="connection-status" class="server-status">
         Conectando al servidor...
     </div>
+</div>
+
+<div class="devices-grid" id="devices-container"></div>
+
 </div>
 
 <div id="stop-alert">
     <div class="alert-box" id="stop-text"></div>
 </div>
 
-<div class="devices-grid" id="devices-container"></div>
-
 <script>
 const expectedDevices = ["arduino1", "arduino2", "tablet1", "tablet2", "pantalla"];
 const container = document.getElementById('devices-container');
 const statusText = document.getElementById('connection-status');
 
-/* Crear tarjetas iniciales */
 expectedDevices.forEach(device => {
     const card = document.createElement('div');
     card.className = 'card b-desconectado';
@@ -178,19 +200,18 @@ expectedDevices.forEach(device => {
     container.appendChild(card);
 });
 
-/* WebSocket */
 let ws;
 let reconnectTimeout;
 
 function connectWebSocket() {
 
-    statusText.innerHTML = "🔄 Intentando conectar al servidor...";
+    statusText.innerHTML = "Intentando conectar al servidor...";
     statusText.style.color = "var(--reconectando)";
 
     ws = new WebSocket('ws://localhost:3000');
 
     ws.onopen = () => {
-        statusText.innerHTML = "✅ Conectado al Servidor Central";
+        statusText.innerHTML = "Conectado al Servidor Central";
         statusText.style.color = "var(--activo)";
         clearTimeout(reconnectTimeout);
 
@@ -227,7 +248,7 @@ function connectWebSocket() {
     };
 
     ws.onclose = () => {
-        statusText.innerHTML = "❌ Desconectado. Reconectando en 3s...";
+        statusText.innerHTML = "Desconectado. Reconectando en 3s...";
         statusText.style.color = "var(--desconectado)";
 
         expectedDevices.forEach(device => {
@@ -246,17 +267,16 @@ function connectWebSocket() {
     };
 }
 
-/* ALERTA STOP */
 let alertTimeout;
 
 function mostrarAlertaStop(player) {
     const alertOverlay = document.getElementById('stop-alert');
     const alertText = document.getElementById('stop-text');
 
-    const color = player === 1 ? '#3da9fc' : '#ff4d4d';
+    const color = player === 1 ? '#0a84ff' : '#ff453a';
 
     alertText.style.background = color;
-    alertText.innerText = `¡JUGADOR ${player} PRESIONÓ STOP! ⏱️`;
+    alertText.innerText = `JUGADOR ${player} PRESIONÓ STOP`;
 
     alertOverlay.style.display = 'flex';
 
