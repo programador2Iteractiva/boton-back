@@ -67,12 +67,38 @@ function runMigrations() {
       state TEXT NOT NULL DEFAULT 'waiting',
       player1_id INTEGER,
       player2_id INTEGER,
+      winner_lane TEXT,
+      left_finish_time TEXT,
+      right_finish_time TEXT,
       created_at TEXT NOT NULL,
       updated_at TEXT
     );
 
     CREATE INDEX IF NOT EXISTS idx_versus_lane ON versus(lane);
   `);
+
+  // Add new columns to existing versus table if they don't exist
+  try {
+    const versusInfo = db.prepare("PRAGMA table_info(versus);").all();
+    const hasWinnerLane = versusInfo.some((col) => col.name === 'winner_lane');
+    const hasLeftFinish = versusInfo.some((col) => col.name === 'left_finish_time');
+    const hasRightFinish = versusInfo.some((col) => col.name === 'right_finish_time');
+
+    if (!hasWinnerLane) {
+      db.exec('ALTER TABLE versus ADD COLUMN winner_lane TEXT;');
+      logger.info('Columna `winner_lane` añadida a versus');
+    }
+    if (!hasLeftFinish) {
+      db.exec('ALTER TABLE versus ADD COLUMN left_finish_time TEXT;');
+      logger.info('Columna `left_finish_time` añadida a versus');
+    }
+    if (!hasRightFinish) {
+      db.exec('ALTER TABLE versus ADD COLUMN right_finish_time TEXT;');
+      logger.info('Columna `right_finish_time` añadida a versus');
+    }
+  } catch (err) {
+    logger.warn({ err }, 'No se pudo verificar/añadir columnas en versus');
+  }
 
   logger.info('Migraciones SQLite aplicadas');
 }

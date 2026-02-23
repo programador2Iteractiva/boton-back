@@ -106,6 +106,43 @@ function getVersusById(id) {
   return db.prepare('SELECT * FROM versus WHERE id = @id').get({ id });
 }
 
+function getActiveVersusForLane(lane) {
+  const stmt = db.prepare(`
+    SELECT * FROM versus
+    WHERE lane = @lane AND state IN ('ready', 'running')
+    ORDER BY created_at DESC
+    LIMIT 1
+  `);
+  return stmt.get({ lane });
+}
+
+function recordFinishTime(versusId, lane, finishTime) {
+  const laneUpper = typeof lane === 'string' ? lane.toUpperCase() : null;
+  if (!laneUpper || !['LEFT', 'RIGHT'].includes(laneUpper)) {
+    throw new Error('Lane must be LEFT or RIGHT');
+  }
+
+  const col = laneUpper === 'LEFT' ? 'left_finish_time' : 'right_finish_time';
+  const stmt = db.prepare(`UPDATE versus SET ${col} = @time, state = 'running', updated_at = @now WHERE id = @vid`);
+  stmt.run({ time: finishTime, now: new Date().toISOString(), vid: versusId });
+
+  // Check if both lanes finished
+  const v = db.prepare('SELECT * FROM versus WHERE id = @id').get({ id: versusId });
+  if (v.left_finish_time && v.right_finish_time) {
+    // Determine winner
+    const leftTime = new Date(v.left_finish_time).getTime();
+    const rightTime = new Date(v.right_finish_time).getTime();
+    const winnerLane = leftTime < rightTime ? 'LEFT' : 'RIGHT';
+
+    db.prepare(`UPDATE versus SET winner_lane = @winner, state = 'finished', updated_at = @now WHERE id = @vid`)
+      .run({ winner: winnerLane, now: new Date().toISOString(), vid: versusId });
+
+    return { ...v, winner_lane: winnerLane, bothFinished: true };
+  }
+
+  return { ...v, bothFinished: false };
+}
+
 module.exports = {
   createParticipant,
   getParticipantById,
@@ -116,4 +153,6 @@ module.exports = {
   assignParticipantToVersus,
   assignParticipantToVersusAndAttach,
   getVersusById,
+  getActiveVersusForLane,
+  recordFinishTime,
 };
