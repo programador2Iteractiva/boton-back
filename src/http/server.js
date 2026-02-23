@@ -4,28 +4,29 @@ const express = require('express');
 const multer = require('multer');
 const logger = require('../logger/logger');
 const config = require('../config/env');
-  const {
-    createParticipant,
-    getParticipantById,
-    createVersus,
-    getOpenVersusForLaneAndPlayer,
-    assignParticipantToVersusAndAttach,
-    getVersusById,
-  } = require('../db/repositories/participants.repository');
+const {
+  createParticipant,
+  getParticipantById,
+  createVersus,
+  getOpenVersusForLaneAndPlayer,
+  assignParticipantToVersusAndAttach,
+  getVersusById,
+} = require('../db/repositories/participants.repository');
 
 function toBoolean(value) {
   if (typeof value === 'boolean') {
     return value;
   }
-
   if (typeof value !== 'string') {
     return false;
   }
-
   return ['true', '1', 'yes', 'si', 'sí', 'on'].includes(value.toLowerCase());
 }
 
-function createHttpServer({ socketServer }) {
+/**
+ * Crea servidor de API con rutas /api/* y /uploads/
+ */
+function createApiServer({ socketServer }) {
   const app = express();
   const uploadsDir = path.resolve(process.cwd(), 'uploads');
 
@@ -43,7 +44,7 @@ function createHttpServer({ socketServer }) {
 
   const upload = multer({ storage });
 
-  // CORS middleware first (applies to all routes)
+  // CORS middleware
   app.use((_req, res, next) => {
     res.setHeader('Access-Control-Allow-Origin', '*');
     res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
@@ -72,8 +73,8 @@ function createHttpServer({ socketServer }) {
     next();
   });
 
-  app.get('/', (_req, res) => {
-    res.status(200).send('Backend corriendo');
+  app.get('/api/health', (_req, res) => {
+    res.status(200).json({ success: true, message: 'Backend corriendo' });
   });
 
   app.post('/api/registro', upload.single('foto'), (req, res) => {
@@ -98,7 +99,7 @@ function createHttpServer({ socketServer }) {
       }
 
       const filename = req.file.filename;
-      const photoUrl = `http://localhost:${config.httpPort}/uploads/${filename}`;
+      const photoUrl = `http://localhost:${config.apiPort}/uploads/${filename}`;
 
       const player = Number.parseInt(userData.player ?? req.body.player, 10);
       const name = userData.name || userData.nombre || req.body.name || req.body.nombre || null;
@@ -117,7 +118,6 @@ function createHttpServer({ socketServer }) {
       logger.info({ participantId: id, lane, player }, 'Nuevo participante creado en DB');
 
       if (typeof req.wsContext?.broadcastToMonitors === 'function') {
-        // Notificación básica de info
         req.wsContext.broadcastToMonitors(
           {
             type: 'update_player_info',
@@ -130,14 +130,11 @@ function createHttpServer({ socketServer }) {
 
         const numericPlayer = Number.isFinite(player) ? player : null;
         
-        // LÓGICA DE VERSUS CON LOGS
         if (lane && (numericPlayer === 1 || numericPlayer === 2)) {
           logger.info({ lane, player: numericPlayer }, 'Iniciando búsqueda de emparejamiento (Versus)');
 
-          // 1) Intentar encontrar un versus abierto en el mismo lane con el slot vacío
           let vs = getOpenVersusForLaneAndPlayer(lane, numericPlayer);
 
-          // 1b) Si no se encontró, intentar en el carril complementario (LEFT <-> RIGHT)
           let complementaryLane = lane;
           if (typeof lane === 'string') {
             const up = lane.toUpperCase();
@@ -152,7 +149,6 @@ function createHttpServer({ socketServer }) {
             }
           }
 
-          // 2) Si aún no hay vs con el slot vacío, crear uno nuevo en el lane del participante
           if (!vs) {
             const newVsId = createVersus(lane);
             vs = getVersusById(newVsId);
@@ -161,16 +157,13 @@ function createHttpServer({ socketServer }) {
             logger.info({ versusId: vs.id, lane: vs.lane || lane }, 'Se encontró un versus abierto compatible.');
           }
 
-          // 3) Asignar participante
           assignParticipantToVersusAndAttach(vs.id, id, numericPlayer);
           logger.debug({ versusId: vs.id, participantId: id, player: numericPlayer }, 'Participante asignado al slot del Versus');
 
-          // 4) Re-obtener para verificar estado
           const refreshed = getVersusById(vs.id);
           const devicesFor = (p) => (p === 1 ? ['arduino1', 'tablet1'] : p === 2 ? ['arduino2', 'tablet2'] : []);
 
           if (!(refreshed.player1_id && refreshed.player2_id)) {
-            // Caso: Esperando oponente
             logger.info({ versusId: refreshed.id, lane }, 'Versus incompleto: esperando al oponente');
             
             req.wsContext.broadcastToMonitors(
@@ -187,7 +180,6 @@ function createHttpServer({ socketServer }) {
               [...devicesFor(numericPlayer), 'pantalla', 'admin']
             );
           } else {
-            // Caso: Ambos listos
             logger.info(
               { versusId: refreshed.id, p1: refreshed.player1_id, p2: refreshed.player2_id }, 
               '¡Versus completo! Iniciando cuenta regresiva'
@@ -196,7 +188,6 @@ function createHttpServer({ socketServer }) {
             const p1 = getParticipantById(refreshed.player1_id);
             const p2 = getParticipantById(refreshed.player2_id);
 
-            // Defensive checks: ensure players numbers differ and lanes are complementary
             const playersDiffer = p1.player !== p2.player;
             const lanesDiffer = (typeof p1.lane === 'string' && typeof p2.lane === 'string') ? p1.lane.toUpperCase() !== p2.lane.toUpperCase() : true;
 
@@ -219,13 +210,9 @@ function createHttpServer({ socketServer }) {
                 timestamp: Date.now(),
               };
 
-              // Ensure both tablets always receive the start_countdown
               const targetSet = new Set(['pantalla', 'admin']);
-              // Always include both tablets explicitly
               targetSet.add('tablet1');
               targetSet.add('tablet2');
-
-              // Also include arduinos and any other device slots for completeness
               devicesFor(1).forEach((d) => targetSet.add(d));
               devicesFor(2).forEach((d) => targetSet.add(d));
 
@@ -248,32 +235,56 @@ function createHttpServer({ socketServer }) {
     }
   });
 
-  const server = app.listen.bind(app);
-
-  return {
-    listen: (port) => {
-      const httpServer = server(port, () => {
-        logger.info({ port }, 'Servidor HTTP corriendo');
-      });
-
-      app.locals.httpServer = httpServer;
-
-      return httpServer;
-    },
-    app,
-    shutdown: () =>
-      new Promise((resolve) => {
-        if (!app.locals.httpServer) {
-          resolve();
-          return;
-        }
-
-        app.locals.httpServer.close(() => {
-          logger.info('Servidor HTTP cerrado');
-          resolve();
-        });
-      })
-  };
+  return app;
 }
 
-module.exports = createHttpServer;
+/**
+ * Crea servidor de frontend que sirve dist con fallback SPA
+ */
+function createFrontendServer() {
+  const app = express();
+  const frontendDistDir = config.frontendDistPath;
+  const frontendIndexPath = path.join(frontendDistDir, 'index.html');
+  const hasFrontendBuild = fs.existsSync(frontendIndexPath);
+
+  app.use((_req, res, next) => {
+    res.setHeader('Access-Control-Allow-Origin', '*');
+    res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+    res.setHeader('Access-Control-Allow-Headers', 'Content-Type');
+    next();
+  });
+
+  if (hasFrontendBuild) {
+    app.use(express.static(frontendDistDir, {
+      index: false,
+      maxAge: '1h',
+      etag: false,
+    }));
+
+    app.get('*', (req, res) => {
+      res.sendFile(frontendIndexPath);
+    });
+
+    logger.info({ path: frontendDistDir }, 'Frontend build encontrado');
+  } else {
+    logger.warn({ path: frontendDistDir }, 'No se encontró build de frontend en dist/');
+    app.get('/', (_req, res) => {
+      res.status(404).send('Frontend no disponible. Coloca tu build en dist/');
+    });
+  }
+
+  return app;
+}
+
+/**
+ * Factory que retorna ambos servidores
+ */
+module.exports = function createHttpServers({ socketServer }) {
+  const apiServer = createApiServer({ socketServer });
+  const frontendServer = createFrontendServer();
+
+  return {
+    apiServer,
+    frontendServer
+  };
+};

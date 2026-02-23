@@ -3,7 +3,8 @@ const config = require('./config/env');
 const runMigrations = require('./db/migrations');
 
 let wsServerRef;
-let httpServerRef;
+let apiServerRef;
+let frontendServerRef;
 let isShuttingDown = false;
 
 async function bootstrap() {
@@ -11,16 +12,22 @@ async function bootstrap() {
   runMigrations();
   logger.info('Base de datos lista');
 
-  // 2. AHORA cargamos el resto de la app
+  // 2. Crear servidor WebSocket
   const createSocketServer = require('./websocket/server');
-  const createHttpServer = require('./http/server');
-  
   wsServerRef = createSocketServer();
-  httpServerRef = createHttpServer({ socketServer: wsServerRef });
+
+  // 3. Crear servidor API y Frontend
+  const createHttpServers = require('./http/server');
+  const { apiServer, frontendServer } = createHttpServers({ socketServer: wsServerRef });
   
-  const port = config.httpPort || 8000;
-  httpServerRef.listen(port, () => {
-    logger.info(`Servidor corriendo en puerto ${port}`);
+  // 4. Iniciar servidor API
+  apiServerRef = apiServer.listen(config.apiPort, () => {
+    logger.info({ port: config.apiPort }, 'Servidor API corriendo');
+  });
+
+  // 5. Iniciar servidor Frontend
+  frontendServerRef = frontendServer.listen(config.frontendPort, () => {
+    logger.info({ port: config.frontendPort }, 'Servidor Frontend corriendo');
   });
 }
 
@@ -36,8 +43,11 @@ async function shutdown(signal) {
     if (wsServerRef) {
       await wsServerRef.shutdown();
     }
-    if (httpServerRef) {
-      await httpServerRef.shutdown();
+    if (apiServerRef) {
+      await new Promise((resolve) => apiServerRef.close(resolve));
+    }
+    if (frontendServerRef) {
+      await new Promise((resolve) => frontendServerRef.close(resolve));
     }
   } catch (error) {
     logger.error({ error }, 'Error durante el cierre ordenado');
@@ -60,6 +70,6 @@ process.on('unhandledRejection', (reason) => {
 });
 
 bootstrap().catch((error) => {
-  logger.fatal({ error }, 'No se pudo iniciar la aplicación');
+  logger.fatal({ error: error.toString(), stack: error.stack }, 'No se pudo iniciar la aplicación');
   process.exit(1);
 });

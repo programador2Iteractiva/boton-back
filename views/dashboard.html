@@ -208,7 +208,7 @@ function connectWebSocket() {
     statusText.innerHTML = "Intentando conectar al servidor...";
     statusText.style.color = "var(--reconectando)";
 
-    ws = new WebSocket('ws://localhost:3000');
+    ws = new WebSocket('ws://9.0.0.10:1337');
 
     ws.onopen = () => {
         statusText.innerHTML = "Conectado al Servidor Central";

@@ -6,6 +6,7 @@ Backend Node.js para circuito cerrado, optimizado para baja latencia.
 
 - WebSocket con `ws` (sin `socket.io`)
 - API HTTP con `express`
+- Hosting de frontend estático desde `dist/`
 - Flujo de eventos en un solo archivo (`src/websocket/server.js`)
 - Heartbeat para limpiar sockets inactivos
 - Métrica de clientes activos para frontend
@@ -47,29 +48,50 @@ cp .env.example .env
 ## Configuración de puertos
 
 Por defecto:
-- WebSocket: puerto `3000`
-- HTTP API: puerto `8080`
+- WebSocket: puerto `1337`
+- API HTTP: puerto `443`
+- Frontend HTTP: puerto `8080`
 
 Puedes cambiar los puertos en el archivo `.env`:
 
 ```dotenv
-PORT=3000
-HTTP_PORT=8080
+PORT=1337
+FRONTEND_PORT=8080
+API_PORT=443
+DB_PATH=./data/app.db
+HEARTBEAT_TIMEOUT_MS=30000
+FRONTEND_DIST_PATH=./dist
 ```
+
+- `PORT` = puerto WebSocket
+- `FRONTEND_PORT` = puerto para servir frontend estático
+- `API_PORT` = puerto para API y uploads
+- `FRONTEND_DIST_PATH` = ruta del build compilado del frontend
 
 ### Si encuentras error "EADDRINUSE" (puerto ocupado)
 
 **Opción 1:** Cambiar puerto en `.env`
 
 ```dotenv
-HTTP_PORT=8081
+API_PORT=8443
 ```
 
 **Opción 2:** Liberar el puerto ocupado (Windows)
 
 ```powershell
-.\scripts\kill-port.ps1 8080
+.\scripts\kill-port.ps1 443
 ```
+
+## Rutas HTTP principales
+
+**Servidor Frontend (puerto 8080 por defecto):**
+- `GET /` → interfaz de usuario (SPA fallback a `index.html`)
+- `GET /assets/*` → recursos estáticos de frontend
+
+**Servidor API (puerto 443 por defecto):**
+- `GET /api/health` → estado del backend
+- `POST /api/registro` → registro de participante con foto
+- `GET /uploads/<archivo>` → imágenes subidas públicamente
 
 ## Ejecutar
 
@@ -82,6 +104,10 @@ o producción:
 ```bash
 npm start
 ```
+
+## Frontend
+
+Coloca tu build compilado en la carpeta `dist/` (debe contener `dist/index.html`). El backend lo sirve automáticamente en la raíz HTTP.
 
 ## Enfoque de latencia
 

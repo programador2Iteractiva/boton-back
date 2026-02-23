@@ -5,7 +5,7 @@ const logger = require("../logger/logger");
 const handlers = require("./socket.handlers");
 
 module.exports = function createSocketServer() {
-  const wss = new WebSocket.Server({ port: config.port });
+  const wss = new WebSocket.Server({ port: config.wsPort });
 
   // --- HELPERS ---
   const getMetrics = () => {
